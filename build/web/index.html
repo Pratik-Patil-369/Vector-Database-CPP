@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VectorDB — High-Performance Vector Search Engine</title>
+    <meta name="description" content="Custom Vector Search Engine with HNSW, KD-Tree, and BruteForce indexing. Built in C++17 with REST API and Ollama RAG pipeline.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #08090d;
+            --bg-secondary: #0e1017;
+            --bg-card: rgba(17, 19, 28, 0.85);
+            --bg-card-hover: rgba(22, 25, 38, 0.95);
+            --bg-input: rgba(13, 15, 23, 0.9);
+            --border: rgba(139, 92, 246, 0.12);
+            --border-active: rgba(139, 92, 246, 0.35);
+            --accent-primary: #8b5cf6;
+            --accent-secondary: #a78bfa;
+            --accent-glow: rgba(139, 92, 246, 0.2);
+            --green: #10b981;
+            --green-dim: rgba(16, 185, 129, 0.15);
+            --cyan: #06b6d4;
+            --amber: #f59e0b;
+            --rose: #f43f5e;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-dim: #64748b;
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+        }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'Inter', system-ui, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Background gradient animation */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(ellipse at 20% 50%, rgba(139, 92, 246, 0.06) 0%, transparent 50%),
+                        radial-gradient(ellipse at 80% 20%, rgba(6, 182, 212, 0.04) 0%, transparent 50%),
+                        radial-gradient(ellipse at 50% 80%, rgba(16, 185, 129, 0.03) 0%, transparent 50%);
+            animation: bgShift 20s ease-in-out infinite alternate;
+            z-index: -1;
+        }
+
+        @keyframes bgShift {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            100% { transform: translate(-5%, 5%) rotate(3deg); }
+        }
+
+        /* Header */
+        .header {
+            padding: 20px 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(20px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(8, 9, 13, 0.8);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, var(--accent-primary), var(--cyan));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 800;
+            color: white;
+            box-shadow: 0 4px 20px var(--accent-glow);
+        }
+
+        .logo-text {
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .logo-text span {
+            color: var(--accent-secondary);
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            background: var(--green-dim);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            border-radius: 20px;
+            font-size: 12px;
+            color: var(--green);
+            font-weight: 500;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            background: var(--green);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+            50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        }
+
+        /* Main Layout */
+        .main-layout {
+            display: flex;
+            min-height: calc(100vh - 77px);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 300px;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            padding: 24px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            overflow-y: auto;
+        }
+
+        .sidebar-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sidebar-title {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--text-dim);
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        input, select, textarea {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--border-active);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .btn {
+            padding: 10px 16px;
+            border-radius: var(--radius-sm);
+            border: none;
+            font-family: 'Inter', sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-primary), #7c3aed);
+            color: white;
+            box-shadow: 0 2px 12px var(--accent-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 20px rgba(139, 92, 246, 0.35);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-secondary {
+            background: rgba(139, 92, 246, 0.1);
+            color: var(--accent-secondary);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(139, 92, 246, 0.18);
+            border-color: var(--border-active);
+        }
+
+        .btn-green {
+            background: linear-gradient(135deg, var(--green), #059669);
+            color: white;
+        }
+
+        .btn-green:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 20px rgba(16, 185, 129, 0.3);
+        }
+
+        /* Content */
+        .content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Tabs */
+        .tab-bar {
+            display: flex;
+            gap: 2px;
+            padding: 12px 24px 0;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-secondary);
+        }
+
+        .tab {
+            padding: 12px 20px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-dim);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            user-select: none;
+        }
+
+        .tab:hover {
+            color: var(--text-secondary);
+        }
+
+        .tab.active {
+            color: var(--accent-secondary);
+            border-bottom-color: var(--accent-primary);
+        }
+
+        .tab-icon {
+            font-size: 15px;
+        }
+
+        /* Panels */
+        .panel {
+            flex: 1;
+            padding: 24px;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .panel.active {
+            display: block;
+        }
+
+        /* Card */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 20px;
+            backdrop-filter: blur(12px);
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .card:hover {
+            border-color: var(--border-active);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-subtitle {
+            font-size: 11px;
+            color: var(--text-dim);
+        }
+
+        /* Stats Row */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 16px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .stat-card:hover {
+            border-color: var(--border-active);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            background: linear-gradient(135deg, var(--accent-primary), var(--cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            line-height: 1.2;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 4px;
+        }
+
+        /* Canvas */
+        .canvas-wrapper {
+            background: rgba(5, 5, 10, 0.6);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 4px;
+            position: relative;
+        }
+
+        canvas {
+            width: 100%;
+            height: 480px;
+            border-radius: var(--radius-md);
+            display: block;
+        }
+
+        .canvas-legend {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            display: flex;
+            gap: 16px;
+            padding: 8px 14px;
+            background: rgba(8, 9, 13, 0.85);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            backdrop-filter: blur(8px);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        /* Benchmark Tab */
+        .bench-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .bench-chart-container {
+            grid-column: 1 / -1;
+        }
+
+        .bench-bar-area {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .bench-bar-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .bench-bar-label {
+            width: 140px;
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-secondary);
+            text-align: right;
+            flex-shrink: 0;
+        }
+
+        .bench-bar-track {
+            flex: 1;
+            height: 28px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .bench-bar-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            display: flex;
+            align-items: center;
+            padding-left: 10px;
+        }
+
+        .bench-bar-value {
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: white;
+            white-space: nowrap;
+        }
+
+        .bench-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 12px;
+        }
+
+        .bench-table th {
+            text-align: left;
+            padding: 10px 12px;
+            color: var(--text-dim);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-size: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .bench-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-secondary);
+        }
+
+        .bench-table tr:hover td {
+            background: rgba(139, 92, 246, 0.04);
+        }
+
+        .algo-tag {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .algo-tag.hnsw { background: rgba(139, 92, 246, 0.15); color: var(--accent-secondary); }
+        .algo-tag.kdtree { background: rgba(6, 182, 212, 0.15); color: var(--cyan); }
+        .algo-tag.flat { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
+
+        /* RAG Tab */
+        .rag-layout {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: calc(100vh - 180px);
+        }
+
+        .doc-ingest {
+            display: grid;
+            grid-template-columns: 200px 1fr auto;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .chat-container {
+            flex: 1;
+            background: rgba(5, 5, 10, 0.5);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 300px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .chat-msg {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: var(--radius-md);
+            font-size: 13px;
+            line-height: 1.6;
+            animation: msgIn 0.3s ease-out;
+        }
+
+        @keyframes msgIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .chat-msg.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, var(--accent-primary), #7c3aed);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .chat-msg.system {
+            align-self: flex-start;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            border-bottom-left-radius: 4px;
+        }
+
+        .chat-msg .refs {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11px;
+            color: var(--text-dim);
+        }
+
+        .chat-msg .refs .ref-item {
+            margin-top: 4px;
+            padding: 4px 8px;
+            background: rgba(139, 92, 246, 0.06);
+            border-radius: 4px;
+            border-left: 2px solid var(--accent-primary);
+        }
+
+        .chat-input-bar {
+            display: flex;
+            gap: 10px;
+            padding: 16px 20px;
+            border-top: 1px solid var(--border);
+            background: rgba(14, 16, 23, 0.9);
+        }
+
+        .chat-input-bar input {
+            flex: 1;
+        }
+
+        /* Welcome message */
+        .welcome-msg {
+            text-align: center;
+            color: var(--text-dim);
+            padding: 60px 20px;
+        }
+
+        .welcome-msg .emoji {
+            font-size: 40px;
+            margin-bottom: 12px;
+        }
+
+        .welcome-msg h3 {
+            color: var(--text-secondary);
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+
+        /* Loading spinner */
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+            display: inline-block;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.4); }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .main-layout { flex-direction: column; }
+            .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+            .bench-grid { grid-template-columns: 1fr; }
+            .doc-ingest { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+    <div class="logo">
+        <div class="logo-icon">V</div>
+        <div class="logo-text">Vector<span>DB</span></div>
+    </div>
+    <div class="status-badge">
+        <div class="status-dot"></div>
+        <span>Engine Online</span>
+        <span style="opacity:0.5">·</span>
+        <span id="headerVecCount">0 vectors</span>
+    </div>
+</header>
+
+<!-- Main -->
+<div class="main-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="sidebar-section">
+            <div class="sidebar-title">Query Configuration</div>
+            <div class="form-group">
+                <label>Query Vector (16D)</label>
+                <textarea id="vecInput" rows="3" style="resize:vertical;">0.9,0.1,0.0,0.0,0.8,0.2,0.0,0.0,0.9,0.0,0.0,0.0,0.7,0.1,0.0,0.0</textarea>
+            </div>
+            <div class="form-group">
+                <label>Algorithm</label>
+                <select id="algoInput">
+                    <option value="hnsw">HNSW Graph</option>
+                    <option value="kdtree">KD-Tree</option>
+                    <option value="flat">Brute Force (STL)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Distance Metric</label>
+                <select id="metricInput">
+                    <option value="euclidean">Euclidean (L2)</option>
+                    <option value="cosine">Cosine Similarity</option>
+                    <option value="manhattan">Manhattan (L1)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Top-K Results</label>
+                <input type="number" id="kInput" value="2" min="1" max="50">
+            </div>
+            <button class="btn btn-primary" onclick="dispatchQuery()" id="searchBtn">
+                ⚡ Execute Search
+            </button>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="sidebar-title">Benchmark</div>
+            <div class="form-group">
+                <label>Iterations per Config</label>
+                <input type="number" id="benchIterInput" value="10" min="1" max="1000">
+            </div>
+            <button class="btn btn-secondary" onclick="runBenchmark()" id="benchBtn">
+                📊 Run Full Benchmark
+            </button>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="sidebar-title">Engine Info</div>
+            <div style="font-size: 11px; color: var(--text-dim); line-height: 1.8; font-family: 'JetBrains Mono', monospace;">
+                <div>C++17 · O(log N) HNSW</div>
+                <div>REST API · Port 8080</div>
+                <div>Ollama · nomic-embed-text</div>
+                <div id="engineDims">Dimensions: 16D</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Content -->
+    <div class="content">
+        <!-- Tabs -->
+        <div class="tab-bar">
+            <div class="tab active" data-tab="visualizer" onclick="selectTab('visualizer')">
+                <span class="tab-icon">◎</span> PCA Visualizer
+            </div>
+            <div class="tab" data-tab="benchmark" onclick="selectTab('benchmark')">
+                <span class="tab-icon">⚡</span> Benchmark
+            </div>
+            <div class="tab" data-tab="rag" onclick="selectTab('rag')">
+                <span class="tab-icon">🧠</span> RAG Pipeline
+            </div>
+        </div>
+
+        <!-- Panel: Visualizer -->
+        <div class="panel active" id="panel-visualizer">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-value" id="statVectors">0</div>
+                    <div class="stat-label">Vectors</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statDims">16</div>
+                    <div class="stat-label">Dimensions</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statLatency">—</div>
+                    <div class="stat-label">Last Latency (µs)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statAlgo">—</div>
+                    <div class="stat-label">Last Algorithm</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">◎ 2D PCA Projection</div>
+                    <div class="card-subtitle">Power Iteration dimensionality reduction</div>
+                </div>
+                <div class="canvas-wrapper">
+                    <canvas id="plotCanvas" width="1200" height="480"></canvas>
+                    <div class="canvas-legend" id="canvasLegend"></div>
+                </div>
+            </div>
+
+            <div id="searchResultCard" class="card" style="margin-top:20px; display:none;">
+                <div class="card-header">
+                    <div class="card-title">🔍 Search Results</div>
+                    <div class="card-subtitle" id="searchMeta"></div>
+                </div>
+                <table class="bench-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Category</th>
+                            <th>Text</th>
+                            <th>Distance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="searchResultsBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Panel: Benchmark -->
+        <div class="panel" id="panel-benchmark">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-value" id="benchFastest">—</div>
+                    <div class="stat-label">Fastest (µs)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="benchSlowest">—</div>
+                    <div class="stat-label">Slowest (µs)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="benchConfigs">9</div>
+                    <div class="stat-label">Configurations</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="benchIters">—</div>
+                    <div class="stat-label">Iterations</div>
+                </div>
+            </div>
+
+            <div class="bench-grid">
+                <div class="card bench-chart-container">
+                    <div class="card-header">
+                        <div class="card-title">📊 Latency Comparison (3 Algos × 3 Metrics)</div>
+                        <div class="card-subtitle" id="benchStatus">Click "Run Full Benchmark" to start</div>
+                    </div>
+                    <div class="bench-bar-area" id="benchBars">
+                        <div style="text-align:center; color: var(--text-dim); padding: 40px;">
+                            No benchmark data yet. Run a benchmark from the sidebar.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="grid-column: 1 / -1;">
+                    <div class="card-header">
+                        <div class="card-title">📋 Detailed Results</div>
+                    </div>
+                    <table class="bench-table" id="benchTable">
+                        <thead>
+                            <tr>
+                                <th>Algorithm</th>
+                                <th>Metric</th>
+                                <th>Avg Latency (µs)</th>
+                                <th>Top Match ID</th>
+                                <th>Top Distance</th>
+                                <th>Iterations</th>
+                            </tr>
+                        </thead>
+                        <tbody id="benchTableBody">
+                            <tr><td colspan="6" style="text-align:center; color: var(--text-dim); padding: 20px;">Awaiting benchmark run...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Panel: RAG -->
+        <div class="panel" id="panel-rag">
+            <div class="rag-layout">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">📄 Document Ingestion</div>
+                        <div class="card-subtitle">Chunk → Embed (nomic-embed-text) → HNSW Index</div>
+                    </div>
+                    <div class="doc-ingest">
+                        <div class="form-group">
+                            <label>Document Title</label>
+                            <input type="text" id="docTitle" placeholder="e.g. Physics Ch.1">
+                        </div>
+                        <div class="form-group">
+                            <label>Document Content</label>
+                            <textarea id="docContent" rows="2" placeholder="Paste your document text here..." style="font-family: 'Inter', sans-serif;"></textarea>
+                        </div>
+                        <button class="btn btn-green" onclick="submitDoc()" id="docBtn">
+                            📤 Ingest
+                        </button>
+                    </div>
+                </div>
+
+                <div class="chat-container">
+                    <div class="chat-messages" id="chatArea">
+                        <div class="welcome-msg">
+                            <div class="emoji">🧠</div>
+                            <h3>RAG Q&A Pipeline</h3>
+                            <p style="font-size:12px;">Ingest documents above, then ask questions below.<br>
+                            The engine will retrieve context via HNSW and generate answers with Ollama.</p>
+                        </div>
+                    </div>
+                    <div class="chat-input-bar">
+                        <input type="text" id="userQuery" placeholder="Ask your knowledge base a question..." onkeydown="if(event.key==='Enter') submitQuery()">
+                        <button class="btn btn-primary" onclick="submitQuery()" id="askBtn">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API = 'http://localhost:8080';
+
+    // ──────────────────────────────────────────────────
+    // Demo Data
+    // ──────────────────────────────────────────────────
+    const demoItems = [
+        { id: 1, category: "System Architecture", text: "Compiler pipelines run parser analysis directly on source code AST layouts.", embedding: [0.9,0.1,0.0,0.0, 0.8,0.2,0.0,0.0, 0.9,0.0,0.0,0.0, 0.7,0.1,0.0,0.0] },
+        { id: 2, category: "System Architecture", text: "Dynamic multi-threading architectures schedule resources via CPU cache hierarchies.", embedding: [0.8,0.2,0.0,0.0, 0.9,0.1,0.0,0.0, 0.8,0.2,0.0,0.0, 0.8,0.0,0.0,0.0] },
+        { id: 3, category: "Culinary Recipes", text: "Handmade sourdough bases require natural fermentation and high deck baking heat.", embedding: [0.0,0.0,0.9,0.1, 0.0,0.0,0.8,0.2, 0.0,0.0,0.9,0.0, 0.0,0.0,0.7,0.1] },
+        { id: 4, category: "Culinary Recipes", text: "Traditional Italian sauces combine extra virgin olive oil and simmered roma tomatoes.", embedding: [0.0,0.0,0.8,0.2, 0.0,0.0,0.9,0.1, 0.0,0.0,0.7,0.1, 0.0,0.0,0.8,0.2] },
+        { id: 5, category: "Machine Learning", text: "Gradient descent optimizes neural network weights by computing partial derivatives of the loss function.", embedding: [0.5,0.5,0.0,0.0, 0.4,0.6,0.0,0.0, 0.5,0.4,0.1,0.0, 0.3,0.5,0.0,0.2] },
+        { id: 6, category: "Machine Learning", text: "Transformer attention mechanisms enable parallel processing of sequential token embeddings.", embedding: [0.4,0.6,0.0,0.0, 0.5,0.5,0.0,0.0, 0.4,0.5,0.1,0.0, 0.4,0.4,0.0,0.2] },
+        { id: 7, category: "Culinary Recipes", text: "Wok-fried rice requires pre-cooked day-old rice, high-BTU burners, and sesame oil finish.", embedding: [0.0,0.0,0.7,0.3, 0.0,0.1,0.8,0.1, 0.0,0.0,0.6,0.2, 0.0,0.1,0.7,0.2] },
+        { id: 8, category: "System Architecture", text: "Load balancers distribute incoming traffic across server pools using round-robin or weighted algorithms.", embedding: [0.7,0.3,0.0,0.0, 0.6,0.3,0.0,0.1, 0.7,0.2,0.0,0.1, 0.6,0.2,0.0,0.2] }
+    ];
+
+    const categoryColors = {
+        "System Architecture": "#8b5cf6",
+        "Culinary Recipes": "#10b981",
+        "Machine Learning": "#06b6d4"
+    };
+
+    // ──────────────────────────────────────────────────
+    // PCA — Power Iteration
+    // ──────────────────────────────────────────────────
+    function projectTo2D(matrix) {
+        if (!matrix || matrix.length < 2) return matrix.map(() => [0, 0]);
+        let d = matrix[0].length, n = matrix.length;
+
+        let means = Array(d).fill(0);
+        for (let i = 0; i < n; ++i)
+            for (let j = 0; j < d; ++j) means[j] += matrix[i][j];
+        means = means.map(v => v / n);
+        let centered = matrix.map(row => row.map((val, idx) => val - means[idx]));
+
+        const dot = (a, b) => a.reduce((sum, val, idx) => sum + val * b[idx], 0);
+
+        function getEigenvector(data) {
+            let vec = Array(d).fill(0).map(() => Math.random() - 0.5);
+            for (let step = 0; step < 30; ++step) {
+                let temp = Array(d).fill(0);
+                for (let i = 0; i < n; ++i) {
+                    let scalar = dot(data[i], vec);
+                    for (let j = 0; j < d; ++j) temp[j] += data[i][j] * scalar;
+                }
+                let mag = Math.sqrt(temp.reduce((sum, val) => sum + val * val, 0));
+                vec = temp.map(val => mag === 0 ? 0 : val / mag);
+            }
+            return vec;
+        }
+
+        let pc1 = getEigenvector(centered);
+        let deflated = centered.map(row => {
+            let p = dot(row, pc1);
+            return row.map((val, idx) => val - p * pc1[idx]);
+        });
+        let pc2 = getEigenvector(deflated);
+
+        return centered.map(row => [dot(row, pc1), dot(row, pc2)]);
+    }
+
+    // ──────────────────────────────────────────────────
+    // Canvas Rendering
+    // ──────────────────────────────────────────────────
+    let highlightedIds = new Set();
+
+    function renderPlot() {
+        const canvas = document.getElementById("plotCanvas");
+        const ctx = canvas.getContext("2d");
+        const W = canvas.width, H = canvas.height;
+        ctx.clearRect(0, 0, W, H);
+
+        // Grid
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.06)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+        const projs = projectTo2D(demoItems.map(it => it.embedding));
+        const xs = projs.map(p => p[0]), ys = projs.map(p => p[1]);
+        const pad = 100;
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        const map = (v, lo, hi, tLo, tHi) => {
+            if (hi === lo) return (tLo + tHi) / 2;
+            return tLo + ((v - lo) / (hi - lo)) * (tHi - tLo);
+        };
+
+        projs.forEach((p, idx) => {
+            const item = demoItems[idx];
+            const cx = map(p[0], minX, maxX, pad, W - pad);
+            const cy = map(p[1], minY, maxY, pad, H - pad);
+            const color = categoryColors[item.category] || '#8b5cf6';
+            const isHighlighted = highlightedIds.has(item.id);
+
+            // Glow
+            if (isHighlighted) {
+                const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, 30);
+                gradient.addColorStop(0, color + '60');
+                gradient.addColorStop(1, 'transparent');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Dot
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = isHighlighted ? 16 : 6;
+            ctx.beginPath();
+            ctx.arc(cx, cy, isHighlighted ? 9 : 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Ring for highlighted
+            if (isHighlighted) {
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Label
+            ctx.fillStyle = isHighlighted ? '#ffffff' : 'rgba(255,255,255,0.6)';
+            ctx.font = `${isHighlighted ? '600' : '400'} 11px Inter, sans-serif`;
+            ctx.fillText(`${item.category} #${item.id}`, cx + 18, cy + 4);
+        });
+
+        // Legend
+        const legend = document.getElementById('canvasLegend');
+        const cats = [...new Set(demoItems.map(i => i.category))];
+        legend.innerHTML = cats.map(c =>
+            `<div class="legend-item"><div class="legend-dot" style="background:${categoryColors[c] || '#8b5cf6'}"></div>${c}</div>`
+        ).join('');
+    }
+
+    // ──────────────────────────────────────────────────
+    // Seed Demo DB
+    // ──────────────────────────────────────────────────
+    async function seedDemoDB() {
+        let count = 0;
+        for (let item of demoItems) {
+            try {
+                await fetch(`${API}/insert`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(item)
+                });
+                count++;
+            } catch(e) { /* server might not be running */ }
+        }
+        document.getElementById('statVectors').textContent = count;
+        document.getElementById('headerVecCount').textContent = `${count} vectors`;
+        renderPlot();
+    }
+
+    // ──────────────────────────────────────────────────
+    // Tab Logic
+    // ──────────────────────────────────────────────────
+    function selectTab(tabName) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
+        document.querySelectorAll('.panel').forEach(p => {
+            p.classList.toggle('active', p.id === `panel-${tabName}`);
+        });
+    }
+
+    // ──────────────────────────────────────────────────
+    // Search
+    // ──────────────────────────────────────────────────
+    async function dispatchQuery() {
+        const btn = document.getElementById('searchBtn');
+        btn.innerHTML = '<span class="spinner"></span> Searching...';
+        btn.disabled = true;
+
+        try {
+            const vec = document.getElementById('vecInput').value.split(',').map(Number);
+            const algo = document.getElementById('algoInput').value;
+            const metric = document.getElementById('metricInput').value;
+            const k = parseInt(document.getElementById('kInput').value);
+
+            const res = await fetch(`${API}/search`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: vec, k, algo, metric })
+            });
+            const data = await res.json();
+
+            // Update stats
+            document.getElementById('statLatency').textContent = data.latency_us.toFixed(1);
+            document.getElementById('statAlgo').textContent = algo.toUpperCase();
+
+            // Highlight results on canvas
+            highlightedIds = new Set(data.results.map(r => r.id));
+            renderPlot();
+
+            // Show results table
+            const card = document.getElementById('searchResultCard');
+            card.style.display = 'block';
+            document.getElementById('searchMeta').textContent = `${algo.toUpperCase()} · ${metric} · ${data.latency_us.toFixed(1)} µs`;
+
+            const tbody = document.getElementById('searchResultsBody');
+            tbody.innerHTML = data.results.map(r => `
+                <tr>
+                    <td style="color: var(--accent-secondary); font-weight: 600;">${r.id}</td>
+                    <td><span class="algo-tag ${r.category === 'System Architecture' ? 'hnsw' : r.category === 'Machine Learning' ? 'kdtree' : 'flat'}">${r.category}</span></td>
+                    <td style="color: var(--text-primary); font-family: 'Inter', sans-serif;">${r.text}</td>
+                    <td style="color: var(--cyan);">${r.distance.toFixed(6)}</td>
+                </tr>
+            `).join('');
+
+        } catch(e) {
+            alert('Search failed: ' + e.message);
+        }
+
+        btn.innerHTML = '⚡ Execute Search';
+        btn.disabled = false;
+    }
+
+    // ──────────────────────────────────────────────────
+    // Benchmark
+    // ──────────────────────────────────────────────────
+    async function runBenchmark() {
+        const btn = document.getElementById('benchBtn');
+        btn.innerHTML = '<span class="spinner"></span> Running...';
+        btn.disabled = true;
+
+        // Switch to benchmark tab
+        selectTab('benchmark');
+
+        try {
+            const vec = document.getElementById('vecInput').value.split(',').map(Number);
+            const iterations = parseInt(document.getElementById('benchIterInput').value);
+
+            const res = await fetch(`${API}/benchmark`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: vec, k: 2, iterations })
+            });
+            const data = await res.json();
+            const benchmarks = data.benchmarks;
+
+            // Find max latency for bar scaling
+            const maxLat = Math.max(...benchmarks.map(b => b.avg_latency_us));
+            const minLat = Math.min(...benchmarks.map(b => b.avg_latency_us));
+
+            // Update stats
+            document.getElementById('benchFastest').textContent = minLat.toFixed(1);
+            document.getElementById('benchSlowest').textContent = maxLat.toFixed(1);
+            document.getElementById('benchIters').textContent = iterations;
+            document.getElementById('benchStatus').textContent = `Completed ${benchmarks.length} configurations × ${iterations} iterations`;
+
+            // Render bars
+            const algoColors = { hnsw: '#8b5cf6', kdtree: '#06b6d4', flat: '#f59e0b' };
+            const barsHTML = benchmarks.map(b => {
+                const pct = Math.max(8, (b.avg_latency_us / maxLat) * 100);
+                const color = algoColors[b.algorithm] || '#8b5cf6';
+                return `
+                    <div class="bench-bar-row">
+                        <div class="bench-bar-label">${b.algorithm.toUpperCase()} · ${b.metric}</div>
+                        <div class="bench-bar-track">
+                            <div class="bench-bar-fill" style="width:${pct}%; background: linear-gradient(90deg, ${color}, ${color}88);">
+                                <span class="bench-bar-value">${b.avg_latency_us.toFixed(2)} µs</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('benchBars').innerHTML = barsHTML;
+
+            // Animate bars in
+            requestAnimationFrame(() => {
+                document.querySelectorAll('.bench-bar-fill').forEach(bar => {
+                    const w = bar.style.width;
+                    bar.style.width = '0%';
+                    requestAnimationFrame(() => { bar.style.width = w; });
+                });
+            });
+
+            // Render table
+            const tbodyHTML = benchmarks.map(b => `
+                <tr>
+                    <td><span class="algo-tag ${b.algorithm}">${b.algorithm.toUpperCase()}</span></td>
+                    <td>${b.metric}</td>
+                    <td style="color: ${b.avg_latency_us === minLat ? 'var(--green)' : b.avg_latency_us === maxLat ? 'var(--rose)' : 'var(--text-secondary)'}; font-weight: ${b.avg_latency_us === minLat ? '700' : '400'};">
+                        ${b.avg_latency_us.toFixed(4)}
+                    </td>
+                    <td>${b.top_match_id}</td>
+                    <td>${b.top_match_distance.toFixed(6)}</td>
+                    <td>${b.iterations}</td>
+                </tr>
+            `).join('');
+            document.getElementById('benchTableBody').innerHTML = tbodyHTML;
+
+        } catch(e) {
+            alert('Benchmark failed: ' + e.message);
+        }
+
+        btn.innerHTML = '📊 Run Full Benchmark';
+        btn.disabled = false;
+    }
+
+    // ──────────────────────────────────────────────────
+    // RAG Document Ingestion
+    // ──────────────────────────────────────────────────
+    async function submitDoc() {
+        const btn = document.getElementById('docBtn');
+        const title = document.getElementById('docTitle').value;
+        const text = document.getElementById('docContent').value;
+        if (!title || !text) return alert('Fill in both fields.');
+
+        btn.innerHTML = '<span class="spinner"></span> Processing...';
+        btn.disabled = true;
+
+        try {
+            const res = await fetch(`${API}/doc/insert`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, text })
+            });
+            const data = await res.json();
+
+            const chatArea = document.getElementById('chatArea');
+            // Remove welcome message if present
+            const welcome = chatArea.querySelector('.welcome-msg');
+            if (welcome) welcome.remove();
+
+            chatArea.innerHTML += `
+                <div class="chat-msg system">
+                    <strong>📄 Document Ingested</strong><br>
+                    <span style="color:var(--green);">"${title}"</span> → ${data.chunks} chunks embedded & indexed into HNSW.
+                </div>
+            `;
+            chatArea.scrollTop = chatArea.scrollHeight;
+
+            document.getElementById('docTitle').value = '';
+            document.getElementById('docContent').value = '';
+        } catch(e) {
+            alert('Ingestion failed: ' + e.message);
+        }
+
+        btn.innerHTML = '📤 Ingest';
+        btn.disabled = false;
+    }
+
+    // ──────────────────────────────────────────────────
+    // RAG Q&A
+    // ──────────────────────────────────────────────────
+    async function submitQuery() {
+        const q = document.getElementById('userQuery').value.trim();
+        if (!q) return;
+
+        const chatArea = document.getElementById('chatArea');
+        const welcome = chatArea.querySelector('.welcome-msg');
+        if (welcome) welcome.remove();
+
+        chatArea.innerHTML += `<div class="chat-msg user">${q}</div>`;
+        document.getElementById('userQuery').value = '';
+
+        // Loading indicator
+        const loadingId = 'loading-' + Date.now();
+        chatArea.innerHTML += `<div class="chat-msg system" id="${loadingId}"><span class="spinner"></span> Retrieving context & generating answer...</div>`;
+        chatArea.scrollTop = chatArea.scrollHeight;
+
+        try {
+            const res = await fetch(`${API}/doc/ask`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: q })
+            });
+            const data = await res.json();
+
+            // Remove loading
+            document.getElementById(loadingId).remove();
+
+            let refsHTML = '';
+            if (data.references && data.references.length > 0) {
+                refsHTML = '<div class="refs"><strong>Retrieved Context:</strong>';
+                data.references.forEach(r => {
+                    refsHTML += `<div class="ref-item"><strong>${r.title}</strong>: "${r.content.substring(0, 120)}..."</div>`;
+                });
+                refsHTML += '</div>';
+            }
+
+            chatArea.innerHTML += `<div class="chat-msg system">${data.answer}${refsHTML}</div>`;
+        } catch(e) {
+            document.getElementById(loadingId).remove();
+            chatArea.innerHTML += `<div class="chat-msg system" style="border-color: var(--rose); color: var(--rose);">Error: ${e.message}</div>`;
+        }
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    // ──────────────────────────────────────────────────
+    // Init
+    // ──────────────────────────────────────────────────
+    window.onload = () => {
+        seedDemoDB();
+    };
+</script>
+</body>
+</html>
